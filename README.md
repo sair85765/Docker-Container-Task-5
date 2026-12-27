@@ -1,48 +1,86 @@
-Overview
-Deployed an Nginx Docker container on an AWS EC2 Ubuntu instance, pulled from Docker Hub, and exposed publicly on port 80.
+# Nginx on AWS EC2 with Docker
 
-Steps Performed
-1. Opened Security Group Ports
-Allowed inbound traffic in AWS Security Group (sg-0b7d8466ed6b56801):
+Deploy the official Nginx Docker image from Docker Hub on an AWS EC2 Ubuntu instance and expose it publicly on port 80.
 
-SSH — TCP 22 — 0.0.0.0/0
+## Tech Stack
 
-HTTP — TCP 80 — 0.0.0.0/0
+- AWS EC2 (Ubuntu)
+- Docker
+- Nginx (`nginx:latest`)
+- SSH from Windows PowerShell
 
-2. Connected to EC2 via SSH
-Connected from Windows PowerShell (WSL2 SSH was hanging):
+## Prerequisites
 
-powershell
-ssh -i C:\Users\sair8\OneDrive\Desktop\task4.pem ubuntu@13.232.229.94
-3. Installed Docker
-bash
+- A running EC2 Ubuntu instance with a public IP
+- The instance's `.pem` key pair
+- Permission to edit the instance's Security Group
+
+## Setup
+
+### 1. Open Security Group ports
+
+Add these inbound rules:
+
+| Type | Protocol | Port | Source          |
+|------|----------|------|-----------------|
+| SSH  | TCP      | 22   | `<YOUR_IP>/32`  |
+| HTTP | TCP      | 80   | `0.0.0.0/0`     |
+
+> **Security note:** Limit SSH to your own IP address. Opening port 22 to `0.0.0.0/0` exposes it to the whole internet.
+
+### 2. Connect to the instance
+
+From Windows PowerShell:
+
+```powershell
+ssh -i C:\path\to\key.pem ubuntu@<EC2_PUBLIC_IP>
+```
+
+### 3. Install Docker
+
+```bash
 sudo apt update -y
 sudo apt install -y docker.io
 sudo systemctl start docker
 sudo systemctl enable docker
 sudo usermod -aG docker ubuntu
-4. Pulled Nginx Image from Docker Hub
-bash
+```
+
+The group change takes effect in a new login session. Until then, use `sudo` with Docker commands.
+
+### 4. Pull the Nginx image
+
+```bash
 sudo docker pull nginx:latest
-5. Ran the Container
-bash
+```
+
+### 5. Run the container
+
+```bash
 sudo docker run -d -p 80:80 --name my-nginx nginx:latest
-6. Verified Deployment
-bash
+```
+
+### 6. Verify the deployment
+
+```bash
 sudo docker ps
 curl http://localhost
-Opened http://13.232.229.94 in browser → "Welcome to nginx!"
+```
 
-Problems Faced & Solutions
-Problem	Solution
-No Docker image available	Used official nginx:latest from Docker Hub
-.pem key on Windows/OneDrive, WSL chmod unreliable	Copied key to WSL home: cp /mnt/c/... ~/ then chmod 400
-SSH hung in WSL2 at Connecting... port 22	Verified AWS reachable via PowerShell Test-NetConnection; switched to Windows native SSH
-MTU lowering & SSH algorithm flags in WSL didn't fix hang	Root cause was WSL2 network stack / firewall — bypassed with Windows SSH
-docker ps → permission denied	Group change needs new session — used sudo for Docker commands
-curl localhost returned HTML but browser timed out	Port 80 wasn't open — added HTTP rule in Security Group and saved
-Browser auto-redirected to HTTPS	Explicitly used http://13.232.229.94
-Final Result
-Nginx container running on EC2
+Then open `http://<EC2_PUBLIC_IP>` in a browser. You should see **"Welcome to nginx!"**
 
-Exposed on port 80
+## Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| No Docker image available | Used the official `nginx:latest` image from Docker Hub |
+| `chmod` unreliable on a `.pem` key stored in Windows/OneDrive (WSL) | Copied the key into the WSL home directory (`cp /mnt/c/... ~/`), then ran `chmod 400` on the copy |
+| SSH hung in WSL2 while connecting to port 22 | Confirmed the instance was reachable with `Test-NetConnection` in PowerShell, then used Windows native SSH |
+| Lowering MTU and changing SSH algorithm flags didn't fix the hang | The likely cause was the WSL2 network stack or a firewall; Windows SSH bypassed it |
+| `docker ps` returned "permission denied" | The new group needs a new session; used `sudo` in the meantime |
+| `curl localhost` worked but the browser timed out | Added the HTTP (port 80) inbound rule to the Security Group |
+| Browser redirected to HTTPS | Entered `http://` explicitly |
+
+## Result
+
+The Nginx container runs on EC2 and is publicly accessible over HTTP on port 80.
